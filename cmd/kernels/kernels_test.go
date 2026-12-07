@@ -104,6 +104,37 @@ func TestExtractKernelVersionsBothFormats(t *testing.T) {
 	}
 }
 
+// ubuntu24 runner-images release notes since 20261122 append the AWS kernel:
+// "- Kernel Version: 7.0.0-1020-azure (AWS:  7.0.0-1018-aws)". The whole
+// suffix used to leak into the matrix and broke the unquoted ./build call.
+func TestExtractKernelVersionsAWSSuffix(t *testing.T) {
+	body := "- Kernel Version: 7.0.0-1020-azure (AWS:  7.0.0-1018-aws)\n"
+	result := extractKernelVersions(body)
+	if len(result) != 2 {
+		t.Fatalf("expected 2 versions, got %d: %q", len(result), result)
+	}
+	if result[0] != "7.0.0-1020-azure" {
+		t.Errorf("expected 7.0.0-1020-azure, got %q", result[0])
+	}
+	if result[1] != "7.0.0-1018-aws" {
+		t.Errorf("expected 7.0.0-1018-aws, got %q", result[1])
+	}
+}
+
+// Older release notes also list the kernel in an HTML table row
+// ("<td>Kernel Version</td>"); that line carries no version and must not
+// produce a matrix entry.
+func TestExtractKernelVersionsIgnoresTableHeader(t *testing.T) {
+	body := "- Kernel Version: 7.0.0-1020-azure\n            <td>Kernel Version</td>\n"
+	result := extractKernelVersions(body)
+	if len(result) != 1 {
+		t.Fatalf("expected 1 version, got %d: %q", len(result), result)
+	}
+	if result[0] != "7.0.0-1020-azure" {
+		t.Errorf("expected 7.0.0-1020-azure, got %q", result[0])
+	}
+}
+
 func TestExtractKernelVersionsNoMatch(t *testing.T) {
 	body := "Some random text\nNo kernel info here\n"
 	result := extractKernelVersions(body)

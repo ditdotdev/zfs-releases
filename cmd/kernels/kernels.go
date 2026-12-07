@@ -9,6 +9,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"regexp"
 	"strings"
 
 	"github.com/google/go-github/v93/github"
@@ -45,16 +46,21 @@ func main() {
 	fmt.Println(string(result))
 }
 
+// kernelRelease matches an Ubuntu kernel release such as 6.8.0-90-generic or
+// 7.0.0-1018-aws.
+var kernelRelease = regexp.MustCompile(`\b\d+\.\d+\.\d+-\d+-[a-z][a-z0-9]*\b`)
+
 // extractKernelVersions extracts kernel version strings from a release body.
-// It looks for lines containing "Linux kernel version:" or "Kernel Version:".
+// It looks for lines containing "Linux kernel version:" or "Kernel Version:"
+// and returns every kernel release on them, so a line such as
+// "- Kernel Version: 7.0.0-1020-azure (AWS:  7.0.0-1018-aws)" yields both
+// kernels and never the surrounding text. Each result is passed unquoted to
+// ./build, so it must be a bare kernel release.
 func extractKernelVersions(body string) []string {
 	var versions []string
 	for _, line := range strings.Split(body, "\n") {
-		if strings.Contains(line, "Linux kernel version:") {
-			versions = append(versions, strings.TrimSpace(strings.TrimPrefix(line, "- Linux kernel version: ")))
-		}
-		if strings.Contains(line, "Kernel Version:") {
-			versions = append(versions, strings.TrimSpace(strings.TrimPrefix(line, "- Kernel Version: ")))
+		if strings.Contains(line, "Linux kernel version:") || strings.Contains(line, "Kernel Version:") {
+			versions = append(versions, kernelRelease.FindAllString(line, -1)...)
 		}
 	}
 	return versions
