@@ -26,66 +26,14 @@ jobs:
           echo "zfs_version=$LATEST" >> "$GITHUB_OUTPUT"
           echo "Latest stable ZFS: $LATEST"
 
-  build_userland:
-    name: Build Userland (${{ matrix.arch }}, ${{ needs.resolve-zfs-version.outputs.zfs_version }}, ${{ matrix.kernel }})
-    needs: [resolve-zfs-version]
-    runs-on: ubuntu-latest
-    env:
-      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-    strategy:
-      fail-fast: false
-      matrix:
-        arch: [arm64]
-        kernel:
-          - 6.8.0-64-generic
-          - 6.8.0-88-generic
-          - 6.8.0-90-generic
-          - 6.8.0-94-generic
-    steps:
-      - uses: actions/checkout@v7
-      - name: Set up QEMU for cross-platform builds
-        uses: docker/setup-qemu-action@v4
-      - name: Pull zfs-builder image
-        run: docker pull --platform linux/${{ matrix.arch }} ditdotdev/zfs-builder:latest
-      - name: Build
-        env:
-          DOCKER_DEFAULT_PLATFORM: linux/${{ matrix.arch }}
-        run: ./build -u -b ${{ secrets.s3_bucket }} -a ${{ matrix.arch }} -z ${{ needs.resolve-zfs-version.outputs.zfs_version }} ${{ matrix.kernel }}
-      - name: Publish
-        run: ./publish ${{ secrets.s3_bucket }}
-
-  build_kernel:
-    name: Build Kernel (${{ matrix.arch }}, ${{ needs.resolve-zfs-version.outputs.zfs_version }}, ${{ matrix.kernel }})
-    needs: [resolve-zfs-version]
-    runs-on: ubuntu-latest
-    env:
-      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-    strategy:
-      fail-fast: false
-      matrix:
-        arch: [arm64]
-        kernel:
-          - 6.8.0-64-generic
-          - 6.8.0-88-generic
-          - 6.8.0-90-generic
-          - 6.8.0-94-generic
-        include:
-          - arch: amd64
-            kernel: 6.8.0-64-generic
-    steps:
-      - uses: actions/checkout@v7
-      - name: Set up QEMU for cross-platform builds
-        uses: docker/setup-qemu-action@v4
-      - name: Pull zfs-builder image
-        run: docker pull --platform linux/${{ matrix.arch }} ditdotdev/zfs-builder:latest
-      - name: Build
-        env:
-          DOCKER_DEFAULT_PLATFORM: linux/${{ matrix.arch }}
-        run: ./build -k -b ${{ secrets.s3_bucket }} -a ${{ matrix.arch }} -z ${{ needs.resolve-zfs-version.outputs.zfs_version }} ${{ matrix.kernel }}
-      - name: Publish
-        run: ./publish ${{ secrets.s3_bucket }}
+  # Builds the latest ZFS release for every src/ kernel and arch that is
+  # still in the Ubuntu archive and not yet in S3. Ubuntu deletes superseded
+  # kernel ABIs (6.8.0-64/88/90/94 are gone), so a hardcoded kernel list here
+  # goes stale; push.yml's discover-kernels job checks Launchpad instead.
+  build_src_kernels:
+    name: Build src/ kernels
+    uses: ./.github/workflows/push.yml
+    secrets: inherit
 
   get_kernels_ubuntu-24:
     runs-on: ubuntu-latest
@@ -98,7 +46,7 @@ jobs:
         run: |
           go mod download
       - id: set-matrix
-        run: echo "matrix=$(go run cmd/kernels/kernels.go -l ubuntu24)" >> $GITHUB_OUTPUT
+        run: echo "matrix=$(go run cmd/kernels/kernels.go -l ubuntu24)" >> "$GITHUB_OUTPUT"
         env:
           GITHUB_PAT: ${{ secrets.REPO_TOKEN }}
     outputs:

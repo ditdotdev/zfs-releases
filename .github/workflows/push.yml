@@ -6,6 +6,9 @@ name: Push
 on:
   push:
   workflow_dispatch:
+  # Called by weekly.yml so a new ZFS release gets built for every src/ kernel
+  # still in the Ubuntu archive even when nothing is pushed.
+  workflow_call:
 
 permissions:
   contents: read
